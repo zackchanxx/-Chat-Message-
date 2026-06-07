@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IG 聊天紀錄純前端擷取工具</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+        body {
+            font-family: sans-serif;
+            max-width: 600px;
+            margin: 20px auto;
+            padding: 0 20px;
+            line-height: 1.6;
+        }
+        #upload-area {
+            border: 2px dashed #ccc;
+            padding: 20px;
+            text-align: center;
+            margin-bottom: 20px;
+            border-radius: 8px;
+        }
+        #status {
+            font-weight: bold;
+            color: #0056b3;
+            margin-bottom: 10px;
+        }
+        textarea {
+            width: 100%;
+            height: 400px;
+            padding: 10px;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            resize: vertical;
+        }
+        img {
+            max-width: 100%;
+            display: none;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>IG 聊天紀錄擷取</h2>
+    <p>純前端處理，確保對話隱私不出本機。</p>
+
+    <div id="upload-area">
+        <input type="file" id="image-upload" accept="image/png, image/jpeg">
+    </div>
+
+    <img id="preview" alt="圖片預覽">
+    <div id="status">等待上傳截圖...</div>
+    
+    <textarea id="output-log" placeholder="辨識結果將顯示於此..."></textarea>
+
+    <script>
+        const imageUpload = document.getElementById('image-upload');
+        const preview = document.getElementById('preview');
+        const status = document.getElementById('status');
+        const outputLog = document.getElementById('output-log');
+
+        imageUpload.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            // 顯示預覽圖
+            const objectUrl = URL.createObjectURL(file);
+            preview.src = objectUrl;
+            preview.style.display = 'block';
+            
+            outputLog.value = "";
+            status.innerText = "系統正在載入繁體中文語言包並進行辨識，請稍候...";
+
+            // 取得圖片真實寬度，作為左右判斷的基準
+            const img = new Image();
+            img.onload = async function() {
+                const imageCenter = img.width / 2;
+
+                try {
+                    // 執行 Tesseract.js
+                    const result = await Tesseract.recognize(
+                        file,
+                        'chi_tra', // 指定繁體中文
+                        {
+                            logger: m => {
+                                if (m.status === 'recognizing text') {
+                                    status.innerText = `辨識進度: ${Math.round(m.progress * 100)}%`;
+                                }
+                            }
+                        }
+                    );
+
+                    let chatContent = "";
+
+                    // 遍歷每一行辨識出來的文字
+                    result.data.lines.forEach(line => {
+                        const text = line.text.trim().replace(/\s+/g, ''); // 移除多餘空白
+                        if (!text) return; // 略過空白行
+
+                        // 取得該行文字的邊界框 (Bounding Box)
+                        const bbox = line.bbox;
+                        
+                        // 計算文字區塊的水平中心點 X 座標
+                        const textCenterX = (bbox.x0 + bbox.x1) / 2;
+
+                        // 核心邏輯：文字中心點小於圖片一半寬度，就是左邊（對方）
+                        if (textCenterX < imageCenter) {
+                            chatContent += `對方：${text}\n`;
+                        } else {
+                            chatContent += `我：${text}\n`;
+                        }
+                    });
+
+                    outputLog.value = chatContent;
+                    status.innerText = "辨識完成！";
+
+                } catch (error) {
+                    console.error(error);
+                    status.innerText = "發生錯誤，請檢查主控台 (Console)。";
+                }
+            };
+            img.src = objectUrl;
+        });
+    </script>
+</body>
+</html>
